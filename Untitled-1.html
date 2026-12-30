@@ -1,0 +1,374 @@
+"""
+Halaman Perkenalan Diri - Virgina Sarlia
+----------------------------------------
+Cara menjalankan:
+  1. Simpan file ini sebagai perkenalan.py
+  2. Buka terminal / CMD, lalu ketik:  python perkenalan.py
+  3. Browser akan terbuka otomatis di http://localhost:8000
+
+Tidak butuh library tambahan (hanya Python standar).
+"""
+
+import http.server
+import socketserver
+import threading
+import webbrowser
+
+PORT = 8000
+
+HTML = """<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Perkenalan Diri - Virgina Sarlia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Poppins', system-ui, sans-serif;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    color: #f1f1f8;
+    overflow-x: hidden;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 40px 16px;
+  }
+
+  /* Partikel melayang di latar */
+  .particle {
+    position: fixed; bottom: -20px; border-radius: 50%;
+    background: rgba(255, 255, 255, .6);
+    pointer-events: none;
+    animation: float linear infinite;
+  }
+  @keyframes float {
+    from { transform: translateY(0); opacity: .8; }
+    to   { transform: translateY(-110vh); opacity: 0; }
+  }
+
+  /* Kartu utama */
+  .card {
+    position: relative; z-index: 1;
+    width: 100%; max-width: 620px;
+    background: rgba(255, 255, 255, .07);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, .15);
+    border-radius: 24px;
+    padding: 36px 32px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .4);
+    animation: fadeUp .9s ease both;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  .avatar {
+    width: 110px; height: 110px; border-radius: 50%;
+    margin: 0 auto 20px;
+    background: linear-gradient(135deg, #f72585, #7209b7, #4cc9f0);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 46px; font-weight: 800;
+    box-shadow: 0 0 30px rgba(247, 37, 133, .5);
+    animation: pulse 2.5s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    50% { box-shadow: 0 0 55px rgba(76, 201, 240, .7); }
+  }
+
+  h1 { text-align: center; font-size: 1.8rem; margin-bottom: 6px; }
+  h1 span {
+    background: linear-gradient(90deg, #f72585, #4cc9f0);
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent;
+  }
+
+  .typing {
+    text-align: center; font-size: 1.05rem; color: #4cc9f0;
+    min-height: 1.6em; margin-bottom: 26px;
+  }
+  .typing::after { content: '|'; margin-left: 2px; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .info {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+    margin-bottom: 26px;
+  }
+  .item {
+    background: rgba(0, 0, 0, .25);
+    border-radius: 14px; padding: 14px 16px;
+    transition: transform .2s, background .2s;
+  }
+  .item:hover { transform: translateY(-4px); background: rgba(0, 0, 0, .35); }
+  .item small {
+    display: block; color: #b8b5d6; font-size: .72rem;
+    text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px;
+  }
+  .item strong { font-size: 1rem; }
+
+  .section-title {
+    text-align: center; font-size: .85rem; color: #b8b5d6;
+    text-transform: uppercase; letter-spacing: 2px; margin-bottom: 12px;
+  }
+  .hobi { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .chip {
+    padding: 9px 20px; border-radius: 999px;
+    background: linear-gradient(90deg, #f72585, #7209b7);
+    font-weight: 600; font-size: .92rem;
+    box-shadow: 0 6px 16px rgba(114, 9, 183, .4);
+  }
+  .chip.biru { background: linear-gradient(90deg, #4cc9f0, #4361ee); }
+
+  .greet { text-align: center; margin-top: 26px; font-size: 1.05rem; font-weight: 600; }
+
+  /* ===== GAME ===== */
+  .game { margin-top: 36px; }
+  .game h2 { text-align: center; font-size: 1.3rem; margin-bottom: 4px; }
+  .game .sub { text-align: center; color: #b8b5d6; font-size: .88rem; margin-bottom: 14px; }
+  .stats {
+    display: flex; justify-content: space-between;
+    font-weight: 600; margin-bottom: 10px; padding: 0 4px;
+  }
+  .arena {
+    position: relative; height: 300px; border-radius: 18px;
+    background: radial-gradient(circle at 50% 0%, rgba(114, 9, 183, .35), rgba(0, 0, 0, .35));
+    border: 2px dashed rgba(255, 255, 255, .2);
+    overflow: hidden;
+  }
+  .star {
+    position: absolute; font-size: 34px; cursor: pointer; user-select: none;
+    animation: pop .25s ease;
+    transition: transform .1s;
+  }
+  .star:hover { transform: scale(1.25) rotate(15deg); }
+  @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
+
+  .pop-text {
+    position: absolute; font-weight: 800; color: #ffd166;
+    pointer-events: none; animation: up .7s ease forwards;
+  }
+  @keyframes up { to { transform: translateY(-40px); opacity: 0; } }
+
+  .msg {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center; gap: 12px; padding: 20px;
+  }
+  .msg .judul { font-size: 1.2rem; font-weight: 800; }
+  .msg .teks { color: #b8b5d6; }
+
+  button {
+    font-family: inherit; font-weight: 600; font-size: .95rem;
+    border: none; cursor: pointer; color: #fff;
+    padding: 12px 28px; border-radius: 999px;
+    background: linear-gradient(90deg, #f72585, #4cc9f0);
+    box-shadow: 0 8px 20px rgba(247, 37, 133, .35);
+    transition: transform .15s;
+  }
+  button:hover { transform: scale(1.06); }
+
+  .footer { margin-top: 28px; text-align: center; color: #8d8aae; font-size: .8rem; }
+
+  @media (max-width: 480px) {
+    .info { grid-template-columns: 1fr; }
+    h1 { font-size: 1.5rem; }
+    .card { padding: 28px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="avatar">VS</div>
+  <h1>Halo Dunia, Namaku <span>Virgina Sarlia</span></h1>
+  <div class="typing" id="typing"></div>
+
+  <div class="info">
+    <div class="item">
+      <small>Nama Lengkap</small>
+      <strong>Virgina Sarlia</strong>
+    </div>
+    <div class="item">
+      <small>Tanggal Lahir</small>
+      <strong>22 Februari 2006</strong>
+    </div>
+  </div>
+
+  <div class="section-title">Hobi Saya</div>
+  <div class="hobi">
+    <span class="chip">✍️ Menulis</span>
+    <span class="chip biru">📖 Membaca</span>
+  </div>
+
+  <div class="greet">Terima kasih sudah mampir! 💜</div>
+
+  <!-- ===== MINI GAME ===== -->
+  <div class="game">
+    <h2>🌟 Tangkap Bintang 🌟</h2>
+    <p class="sub">Klik bintang sebanyak mungkin dalam 20 detik!</p>
+
+    <div class="stats">
+      <span>Skor: <span id="skor">0</span></span>
+      <span>Waktu: <span id="waktu">20</span>s</span>
+      <span>Terbaik: <span id="terbaik">0</span></span>
+    </div>
+
+    <div class="arena" id="arena"></div>
+  </div>
+
+  <div class="footer">Dibuat dengan Python &amp; ❤️</div>
+</div>
+
+<script>
+  // ---------- Partikel latar ----------
+  for (let i = 0; i < 40; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const ukuran = Math.random() * 4 + 1;
+    p.style.width = p.style.height = ukuran + 'px';
+    p.style.left = Math.random() * 100 + 'vw';
+    p.style.animationDuration = (Math.random() * 10 + 8) + 's';
+    p.style.animationDelay = (-Math.random() * 15) + 's';
+    document.body.appendChild(p);
+  }
+
+  // ---------- Efek mengetik ----------
+  const teks = 'Senang berkenalan denganmu! 👋';
+  const elTeks = document.getElementById('typing');
+  let idx = 0;
+  (function ketik() {
+    if (idx <= teks.length) {
+      elTeks.textContent = teks.slice(0, idx++);
+      setTimeout(ketik, 70);
+    }
+  })();
+
+  // ---------- Mini game: Tangkap Bintang ----------
+  const arena = document.getElementById('arena');
+  const elSkor = document.getElementById('skor');
+  const elWaktu = document.getElementById('waktu');
+  const elTerbaik = document.getElementById('terbaik');
+
+  let skor = 0, sisaWaktu = 20, timerWaktu = null, timerMunculkan = null;
+  let terbaik = 0;
+  try { terbaik = Number(localStorage.getItem('bintangTerbaik')) || 0; } catch (e) {}
+  elTerbaik.textContent = terbaik;
+
+  function tampilkanLayar(judul, teks, tombol) {
+    arena.innerHTML = `
+      <div class="msg">
+        <div class="judul">${judul}</div>
+        <div class="teks">${teks}</div>
+        <button onclick="mulaiGame()">${tombol}</button>
+      </div>`;
+  }
+
+  function perbaruiStatistik() {
+    elSkor.textContent = skor;
+    elWaktu.textContent = sisaWaktu;
+  }
+
+  function munculkanBintang() {
+    const bintang = document.createElement('div');
+    bintang.className = 'star';
+    bintang.textContent = ['⭐', '🌟', '✨'][Math.floor(Math.random() * 3)];
+
+    const maxX = arena.clientWidth - 50;
+    const maxY = arena.clientHeight - 50;
+    bintang.style.left = Math.random() * maxX + 'px';
+    bintang.style.top = Math.random() * maxY + 'px';
+
+    bintang.onclick = () => {
+      skor++;
+      perbaruiStatistik();
+      tampilkanEfek(bintang.offsetLeft, bintang.offsetTop, '+1');
+      bintang.remove();
+    };
+
+    arena.appendChild(bintang);
+    setTimeout(() => bintang.remove(), 1100); // bintang menghilang kalau tidak diklik
+  }
+
+  function tampilkanEfek(x, y, teks) {
+    const efek = document.createElement('div');
+    efek.className = 'pop-text';
+    efek.textContent = teks;
+    efek.style.left = x + 'px';
+    efek.style.top = y + 'px';
+    arena.appendChild(efek);
+    setTimeout(() => efek.remove(), 700);
+  }
+
+  function mulaiGame() {
+    skor = 0;
+    sisaWaktu = 20;
+    perbaruiStatistik();
+    arena.innerHTML = '';
+
+    timerWaktu = setInterval(() => {
+      sisaWaktu--;
+      elWaktu.textContent = sisaWaktu;
+      if (sisaWaktu <= 0) selesaiGame();
+    }, 1000);
+
+    timerMunculkan = setInterval(munculkanBintang, 650);
+    munculkanBintang();
+  }
+
+  function selesaiGame() {
+    clearInterval(timerWaktu);
+    clearInterval(timerMunculkan);
+    arena.querySelectorAll('.star').forEach(b => b.remove());
+
+    if (skor > terbaik) {
+      terbaik = skor;
+      elTerbaik.textContent = terbaik;
+      try { localStorage.setItem('bintangTerbaik', terbaik); } catch (e) {}
+    }
+    tampilkanLayar('⏰ Waktu habis!', `Skor kamu: ${skor} bintang`, 'Main Lagi');
+  }
+
+  tampilkanLayar('Siap menangkap bintang?', 'Klik bintang secepat mungkin!', 'Mulai ⭐');
+</script>
+</body>
+</html>
+"""
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            body = HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_error(404, "Halaman tidak ditemukan")
+
+    def log_message(self, format, *args):
+        pass  # sembunyikan log request di terminal
+
+
+def main():
+    url = f"http://localhost:{PORT}"
+    socketserver.TCPServer.allow_reuse_address = True
+    print(f"Server berjalan di {url}")
+    print("Tekan Ctrl+C untuk berhenti.")
+
+    threading.Timer(1, lambda: webbrowser.open(url)).start()
+
+    with socketserver.TCPServer(("", PORT), Handler) as httpd:
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            print("\nServer dihentikan.")
+
+
+if __name__ == "__main__":
+    main()
